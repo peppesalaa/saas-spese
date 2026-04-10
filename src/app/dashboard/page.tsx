@@ -14,6 +14,7 @@ type Transaction = {
 export default function Dashboard() {
   const router = useRouter();
   const [user, setUser] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string>(''); // Nuovo state per il nome
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   
@@ -25,11 +26,17 @@ export default function Dashboard() {
 
   useEffect(() => {
     const currentUser = localStorage.getItem('currentUser');
+    const storedName = localStorage.getItem('currentUserName'); // Recuperiamo il nome
+    
     if (!currentUser) {
       router.push('/');
       return;
     }
+    
     setUser(currentUser);
+    // Se c'è un nome salvato usiamo quello, altrimenti usiamo un pezzo dell'email come salvagente
+    setUserName(storedName || currentUser.split('@')[0]); 
+    
     const storedData = localStorage.getItem(`data_${currentUser}`);
     if (storedData) {
       setTransactions(JSON.parse(storedData));
@@ -59,7 +66,9 @@ export default function Dashboard() {
   };
 
   const handleLogout = () => {
+    // Quando esce, puliamo tutta la memoria
     localStorage.removeItem('currentUser');
+    localStorage.removeItem('currentUserName');
     router.push('/');
   };
 
@@ -71,40 +80,61 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-20">
-      {/* Header */}
-      <header className="bg-[#0B123A] text-white p-6 rounded-b-3xl shadow-lg">
-        <div className="flex justify-between items-center mb-6">
+      
+      {/* Header Scuro Modificato */}
+      <header className="bg-[#0B123A] text-white p-6 pb-24 rounded-b-3xl shadow-lg">
+        <div className="flex justify-between items-center">
           <div>
-            <h2 className="text-xl font-bold">Ciao, {user.split('@')[0]}</h2>
-            <span className="text-xs bg-green-500 text-white px-2 py-1 rounded-full mt-1 inline-block">Piano: Free</span>
+            {/* Qui ora usiamo il userName */}
+            <h2 className="text-2xl font-bold">Ciao, {userName}! 👋</h2>
+            <span className="text-xs bg-white/20 text-white px-2 py-1 rounded-full mt-1 inline-block">Piano: Free</span>
           </div>
           <button onClick={handleLogout} className="text-sm text-gray-300 hover:text-white">Esci</button>
         </div>
-        
-        <div className="text-center">
-          <p className="text-sm text-gray-300">Saldo Totale</p>
-          <h1 className="text-4xl font-bold mt-1">€{balance.toFixed(2)}</h1>
-        </div>
-        
-        <div className="flex justify-between mt-6 bg-white/10 p-4 rounded-xl">
-          <div className="text-center">
-            <p className="text-xs text-gray-300">Entrate</p>
-            <p className="text-lg font-semibold text-green-400">+€{totalIncome.toFixed(2)}</p>
-          </div>
-          <div className="text-center">
-            <p className="text-xs text-gray-300">Uscite</p>
-            <p className="text-lg font-semibold text-red-400">-€{totalExpense.toFixed(2)}</p>
-          </div>
-        </div>
       </header>
 
-      {/* Main Content */}
+      {/* Le 3 Card Professionali (Sovrapposte all'header) */}
+      <div className="px-4 -mt-16">
+        <div className="grid grid-cols-1 gap-4">
+          
+          {/* Card 1: Saldo Totale Grande */}
+          <div className="bg-white rounded-2xl p-6 shadow-xl border border-gray-100 text-center">
+            <p className="text-sm text-gray-500 font-medium">Saldo Attuale</p>
+            <h1 className="text-4xl font-extrabold text-[#0B123A] mt-2">€{balance.toFixed(2)}</h1>
+          </div>
+          
+          {/* Griglia per Entrate e Uscite affiancate */}
+          <div className="grid grid-cols-2 gap-4">
+            
+            {/* Card 2: Entrate */}
+            <div className="bg-white rounded-2xl p-4 shadow-md border border-gray-100 flex flex-col justify-center items-center">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-6 h-6 rounded-full bg-green-100 flex items-center justify-center text-green-600 text-xs">↓</div>
+                <p className="text-xs text-gray-500 font-bold uppercase tracking-wider">Entrate</p>
+              </div>
+              <p className="text-xl font-bold text-green-500">+€{totalIncome.toFixed(2)}</p>
+            </div>
+            
+            {/* Card 3: Uscite */}
+            <div className="bg-white rounded-2xl p-4 shadow-md border border-gray-100 flex flex-col justify-center items-center">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-6 h-6 rounded-full bg-red-100 flex items-center justify-center text-red-600 text-xs">↑</div>
+                <p className="text-xs text-gray-500 font-bold uppercase tracking-wider">Uscite</p>
+              </div>
+              <p className="text-xl font-bold text-red-500">-€{totalExpense.toFixed(2)}</p>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content (Lista transazioni invariata) */}
       <main className="p-4 mt-4">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-bold text-[#0B123A]">Ultime Transazioni</h3>
           <button 
             onClick={() => setShowAddForm(!showAddForm)}
-            className="bg-[#0B123A] text-white w-10 h-10 rounded-full flex items-center justify-center text-2xl shadow-md"
+            className="bg-[#0B123A] text-white w-10 h-10 rounded-full flex items-center justify-center text-2xl shadow-md transition-transform active:scale-95"
           >
             {showAddForm ? '×' : '+'}
           </button>
