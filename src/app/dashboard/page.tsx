@@ -18,9 +18,23 @@ export default function Dashboard() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   
-  // DARK MODE STATE 🌙
+  // DARK MODE STATE
   const [isDarkMode, setIsDarkMode] = useState(false);
   
+  // GOAL STATE (OBIETTIVO)
+  const [goalName, setGoalName] = useState('Vacanza Estiva');
+  const [goalAmount, setGoalAmount] = useState(2000);
+  const [showGoalForm, setShowGoalForm] = useState(false);
+  const [tempGoalName, setTempGoalName] = useState('');
+  const [tempGoalAmount, setTempGoalAmount] = useState('');
+  
+  // FILTRO MENSILE STATE 🗓️
+  // Inizializza con il mese corrente (formato YYYY-MM)
+  const [filterMonth, setFilterMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+
   // Form State
   const [type, setType] = useState<'income'|'expense'>('expense');
   const [amount, setAmount] = useState('');
@@ -31,7 +45,6 @@ export default function Dashboard() {
     const currentUser = localStorage.getItem('currentUser');
     const storedName = localStorage.getItem('currentUserName');
     
-    // Controlliamo se aveva salvato la Dark Mode in precedenza
     const savedTheme = localStorage.getItem('theme');
     if (savedTheme === 'dark') {
       setIsDarkMode(true);
@@ -49,9 +62,14 @@ export default function Dashboard() {
     if (storedData) {
       setTransactions(JSON.parse(storedData));
     }
+
+    const savedGoalName = localStorage.getItem(`goalName_${currentUser}`);
+    const savedGoalAmount = localStorage.getItem(`goalAmount_${currentUser}`);
+    if (savedGoalName) setGoalName(savedGoalName);
+    if (savedGoalAmount) setGoalAmount(parseFloat(savedGoalAmount));
+
   }, [router]);
 
-  // Funzione per cambiare tema
   const toggleTheme = () => {
     const newTheme = !isDarkMode;
     setIsDarkMode(newTheme);
@@ -79,6 +97,19 @@ export default function Dashboard() {
     setAmount(''); setCategory(''); setDescription('');
   };
 
+  const saveGoal = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tempGoalName || !tempGoalAmount) return;
+    
+    setGoalName(tempGoalName);
+    setGoalAmount(parseFloat(tempGoalAmount));
+    
+    localStorage.setItem(`goalName_${user}`, tempGoalName);
+    localStorage.setItem(`goalAmount_${user}`, tempGoalAmount);
+    
+    setShowGoalForm(false);
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('currentUser');
     localStorage.removeItem('currentUserName');
@@ -101,11 +132,22 @@ export default function Dashboard() {
     document.body.removeChild(link);
   };
 
-  const totalIncome = transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
-  const totalExpense = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
-  const balance = totalIncome - totalExpense;
+  // --- LOGICA DI CALCOLO CON IL FILTRO MENSILE ---
+  
+  // Saldo Totale (Sempre globale)
+  const overallIncome = transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+  const overallExpense = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+  const overallBalance = overallIncome - overallExpense;
 
-  const expensesByCategory = transactions
+  // Transazioni filtrate per il mese selezionato
+  const filteredTransactions = transactions.filter(t => t.date.startsWith(filterMonth));
+
+  // Entrate e Uscite del Mese
+  const monthlyIncome = filteredTransactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+  const monthlyExpense = filteredTransactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+
+  // Analisi Categorie (Solo per il mese)
+  const expensesByCategory = filteredTransactions
     .filter(t => t.type === 'expense')
     .reduce((acc: any, t) => {
       acc[t.category] = (acc[t.category] || 0) + t.amount;
@@ -116,36 +158,48 @@ export default function Dashboard() {
     .map(([name, value]) => ({ name, value: value as number }))
     .sort((a, b) => b.value - a.value);
 
-  let aiMessage = "Tutto tranquillo! Continua a tracciare le tue spese per avere un quadro chiaro.";
+  // AI Insights basato sul mese corrente
+  let aiMessage = "Nessuna spesa questo mese. Ottimo momento per risparmiare!";
   let aiIcon = "💡";
-  if (totalExpense > totalIncome && totalIncome > 0) {
+  if (monthlyExpense > monthlyIncome && monthlyIncome > 0) {
     aiMessage = "Attenzione: questo mese stai spendendo più di quanto hai incassato. Frena un po' le uscite!";
     aiIcon = "⚠️";
-  } else if (totalIncome === 0 && totalExpense === 0) {
+  } else if (monthlyIncome === 0 && monthlyExpense === 0 && transactions.length === 0) {
     aiMessage = "Benvenuto! Aggiungi la tua prima transazione dal tasto '+' qui sotto.";
     aiIcon = "👋";
-  } else if (balance > 1000) {
-    aiMessage = "Fantastico! Stai risparmiando alla grande. Ottima gestione delle finanze!";
-    aiIcon = "🎉";
+  } else if (overallBalance >= goalAmount && goalAmount > 0) {
+    aiMessage = `Incredibile! Hai raggiunto il tuo obiettivo: ${goalName}! 🎉🎉`;
+    aiIcon = "🏆";
+  } else if (monthlyIncome > monthlyExpense * 2 && monthlyExpense > 0) {
+    aiMessage = "Fantastico! Questo mese stai risparmiando tantissimo. Ottima gestione!";
+    aiIcon = "🚀";
   }
 
-  const GOAL_AMOUNT = 2000;
-  const goalProgress = Math.min(Math.max((balance / GOAL_AMOUNT) * 100, 0), 100);
+  const goalProgress = goalAmount > 0 ? Math.min(Math.max((overallBalance / goalAmount) * 100, 0), 100) : 0;
 
   if (!user) return null;
 
   return (
     <div className={`min-h-screen pb-20 transition-colors duration-300 ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-gray-50 text-black'}`}>
       
-      {/* Header */}
       <header className={`p-6 pb-24 rounded-b-3xl shadow-lg transition-colors duration-300 ${isDarkMode ? 'bg-[#05081c]' : 'bg-[#0B123A]'} text-white`}>
-        <div className="flex justify-between items-center">
+        <div className="flex justify-between items-start">
           <div>
             <h2 className="text-2xl font-bold">Ciao, {userName}! 👋</h2>
-            <span className="text-xs bg-white/20 text-white px-2 py-1 rounded-full mt-1 inline-block">Pro Level</span>
+            
+            {/* SELETTORE DEL MESE 🗓️ */}
+            <div className="mt-3 flex items-center gap-2">
+              <span className={`text-xs font-semibold ${isDarkMode ? 'text-gray-400' : 'text-blue-200'}`}>MESE:</span>
+              <input 
+                type="month" 
+                value={filterMonth}
+                onChange={(e) => setFilterMonth(e.target.value)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-bold outline-none cursor-pointer border ${isDarkMode ? 'bg-gray-800 text-white border-gray-700' : 'bg-white/10 text-white border-white/20'}`}
+              />
+            </div>
+            
           </div>
-          <div className="flex items-center gap-4">
-            {/* TASTO DARK MODE */}
+          <div className="flex items-center gap-4 mt-1">
             <button onClick={toggleTheme} className="text-2xl hover:scale-110 transition-transform">
               {isDarkMode ? '☀️' : '🌙'}
             </button>
@@ -156,33 +210,31 @@ export default function Dashboard() {
 
       <div className="px-4 -mt-16 space-y-4">
         
-        {/* Le 3 Card Principali */}
         <div className="grid grid-cols-1 gap-4">
           <div className={`rounded-2xl p-6 shadow-xl border text-center transition-colors duration-300 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'}`}>
-            <p className={`text-sm font-medium ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Saldo Attuale</p>
-            <h1 className={`text-4xl font-extrabold mt-2 ${isDarkMode ? 'text-white' : 'text-[#0B123A]'}`}>€{balance.toFixed(2)}</h1>
+            <p className={`text-sm font-medium ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Saldo Totale</p>
+            <h1 className={`text-4xl font-extrabold mt-2 ${isDarkMode ? 'text-white' : 'text-[#0B123A]'}`}>€{overallBalance.toFixed(2)}</h1>
           </div>
           
           <div className="grid grid-cols-2 gap-4">
             <div className={`rounded-2xl p-4 shadow-md border flex flex-col justify-center items-center transition-colors duration-300 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'}`}>
               <div className="flex items-center gap-2 mb-2">
                 <div className="w-6 h-6 rounded-full bg-green-100 flex items-center justify-center text-green-600 text-xs">↓</div>
-                <p className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Entrate</p>
+                <p className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Entrate (Mese)</p>
               </div>
-              <p className="text-xl font-bold text-green-500">+€{totalIncome.toFixed(2)}</p>
+              <p className="text-xl font-bold text-green-500">+€{monthlyIncome.toFixed(2)}</p>
             </div>
             
             <div className={`rounded-2xl p-4 shadow-md border flex flex-col justify-center items-center transition-colors duration-300 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'}`}>
               <div className="flex items-center gap-2 mb-2">
                 <div className="w-6 h-6 rounded-full bg-red-100 flex items-center justify-center text-red-600 text-xs">↑</div>
-                <p className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Uscite</p>
+                <p className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Uscite (Mese)</p>
               </div>
-              <p className="text-xl font-bold text-red-500">-€{totalExpense.toFixed(2)}</p>
+              <p className="text-xl font-bold text-red-500">-€{monthlyExpense.toFixed(2)}</p>
             </div>
           </div>
         </div>
 
-        {/* Consigliere AI */}
         <div className={`rounded-2xl p-4 border shadow-sm flex gap-3 items-start transition-colors duration-300 ${isDarkMode ? 'bg-indigo-900/30 border-indigo-500/30' : 'bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-100'}`}>
           <div className="text-2xl">{aiIcon}</div>
           <div>
@@ -192,28 +244,49 @@ export default function Dashboard() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Obiettivo di Risparmio */}
+          
           <div className={`rounded-2xl p-5 shadow-sm border transition-colors duration-300 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'}`}>
-            <div className="flex justify-between items-end mb-2">
-              <div>
-                <p className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-[#0B123A]'}`}>Vacanza Estiva</p>
-                <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-400'}`}>Obiettivo: €{GOAL_AMOUNT}</p>
-              </div>
-              <p className="text-sm font-bold text-blue-500">{goalProgress.toFixed(0)}%</p>
-            </div>
-            <div className={`w-full rounded-full h-3 overflow-hidden ${isDarkMode ? 'bg-gray-700' : 'bg-gray-100'}`}>
-              <div 
-                className="bg-blue-500 h-3 rounded-full transition-all duration-1000 ease-out" 
-                style={{ width: `${goalProgress}%` }}
-              ></div>
-            </div>
+            {!showGoalForm ? (
+              <>
+                <div className="flex justify-between items-end mb-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-[#0B123A]'}`}>{goalName}</p>
+                      <button 
+                        onClick={() => { setTempGoalName(goalName); setTempGoalAmount(goalAmount.toString()); setShowGoalForm(true); }} 
+                        className="text-xs hover:scale-110 transition-transform"
+                        title="Modifica Obiettivo"
+                      >
+                        ✏️
+                      </button>
+                    </div>
+                    <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-400'}`}>Obiettivo: €{goalAmount}</p>
+                  </div>
+                  <p className="text-sm font-bold text-blue-500">{goalProgress.toFixed(0)}%</p>
+                </div>
+                <div className={`w-full rounded-full h-3 overflow-hidden ${isDarkMode ? 'bg-gray-700' : 'bg-gray-100'}`}>
+                  <div 
+                    className="bg-blue-500 h-3 rounded-full transition-all duration-1000 ease-out" 
+                    style={{ width: `${goalProgress}%` }}
+                  ></div>
+                </div>
+              </>
+            ) : (
+              <form onSubmit={saveGoal} className="space-y-3">
+                <input type="text" value={tempGoalName} onChange={(e) => setTempGoalName(e.target.value)} placeholder="Es. Macchina Nuova" required className={`w-full p-2 text-sm rounded-lg border focus:ring-2 focus:ring-blue-500 outline-none ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400' : 'bg-white border-gray-200 text-black'}`} />
+                <input type="number" value={tempGoalAmount} onChange={(e) => setTempGoalAmount(e.target.value)} placeholder="Importo (es. 15000)" required className={`w-full p-2 text-sm rounded-lg border focus:ring-2 focus:ring-blue-500 outline-none ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400' : 'bg-white border-gray-200 text-black'}`} />
+                <div className="flex gap-2">
+                  <button type="submit" className="flex-1 bg-blue-500 text-white text-xs font-bold py-2 rounded-lg hover:bg-blue-600">Salva</button>
+                  <button type="button" onClick={() => setShowGoalForm(false)} className={`flex-1 text-xs font-bold py-2 rounded-lg ${isDarkMode ? 'bg-gray-700 text-white hover:bg-gray-600' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>Annulla</button>
+                </div>
+              </form>
+            )}
           </div>
 
-          {/* Grafico Spese Categorie */}
           <div className={`rounded-2xl p-5 shadow-sm border transition-colors duration-300 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'}`}>
-            <p className={`text-sm font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-[#0B123A]'}`}>Analisi Uscite</p>
+            <p className={`text-sm font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-[#0B123A]'}`}>Analisi Uscite del Mese</p>
             {categoryData.length === 0 ? (
-              <p className="text-xs text-gray-400 italic">Ancora nessuna spesa registrata.</p>
+              <p className="text-xs text-gray-400 italic">Nessuna spesa nel mese selezionato.</p>
             ) : (
               <div className="space-y-3">
                 {categoryData.slice(0, 3).map((cat, index) => (
@@ -225,7 +298,7 @@ export default function Dashboard() {
                     <div className={`w-full rounded-full h-2 ${isDarkMode ? 'bg-gray-700' : 'bg-gray-100'}`}>
                       <div 
                         className="bg-red-400 h-2 rounded-full" 
-                        style={{ width: `${Math.min((cat.value / totalExpense) * 100, 100)}%` }}
+                        style={{ width: `${Math.min((cat.value / monthlyExpense) * 100, 100)}%` }}
                       ></div>
                     </div>
                   </div>
@@ -237,10 +310,9 @@ export default function Dashboard() {
 
       </div>
 
-      {/* Main Content */}
       <main className="p-4 mt-2">
         <div className="flex justify-between items-center mb-4">
-          <h3 className={`text-lg font-bold ${isDarkMode ? 'text-white' : 'text-[#0B123A]'}`}>Transazioni</h3>
+          <h3 className={`text-lg font-bold ${isDarkMode ? 'text-white' : 'text-[#0B123A]'}`}>Transazioni di {filterMonth}</h3>
           <div className="flex gap-2">
             <button 
               onClick={exportToCSV}
@@ -257,7 +329,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Add Transaction Form */}
         {showAddForm && (
           <div className={`p-4 rounded-2xl shadow-sm border mb-6 transition-colors duration-300 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'}`}>
             <form onSubmit={saveTransaction} className="space-y-4">
@@ -273,15 +344,14 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Transaction List */}
         <div className="space-y-3">
-          {transactions.length === 0 ? (
+          {filteredTransactions.length === 0 ? (
             <div className={`text-center py-10 rounded-2xl border border-dashed ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-300'}`}>
-              <p className={`mb-2 ${isDarkMode ? 'text-gray-400' : 'text-gray-400'}`}>Nessuna transazione</p>
-              <button onClick={() => setShowAddForm(true)} className={`font-bold text-sm underline ${isDarkMode ? 'text-blue-400' : 'text-[#0B123A]'}`}>Aggiungi la prima</button>
+              <p className={`mb-2 ${isDarkMode ? 'text-gray-400' : 'text-gray-400'}`}>Nessuna transazione in questo mese</p>
+              <button onClick={() => setShowAddForm(true)} className={`font-bold text-sm underline ${isDarkMode ? 'text-blue-400' : 'text-[#0B123A]'}`}>Aggiungi una transazione</button>
             </div>
           ) : (
-            transactions.map((tx) => (
+            filteredTransactions.map((tx) => (
               <div key={tx.id} className={`p-4 rounded-2xl shadow-sm border flex justify-between items-center transition-colors duration-300 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'}`}>
                 <div className="flex items-center gap-4">
                   <div className={`w-10 h-10 rounded-full flex items-center justify-center ${tx.type === 'income' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
