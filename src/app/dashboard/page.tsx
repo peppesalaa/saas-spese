@@ -11,6 +11,13 @@ type Transaction = {
   date: string;
 };
 
+// Nuovo tipo per gli Abbonamenti
+type Subscription = {
+  id: string;
+  name: string;
+  cost: number;
+};
+
 export default function Dashboard() {
   const router = useRouter();
   const [user, setUser] = useState<string | null>(null);
@@ -28,14 +35,19 @@ export default function Dashboard() {
   const [tempGoalName, setTempGoalName] = useState('');
   const [tempGoalAmount, setTempGoalAmount] = useState('');
   
-  // FILTRO MENSILE STATE 🗓️
-  // Inizializza con il mese corrente (formato YYYY-MM)
+  // FILTRO MENSILE STATE
   const [filterMonth, setFilterMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   });
 
-  // Form State
+  // ABBONAMENTI STATE 💳
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [showSubForm, setShowSubForm] = useState(false);
+  const [subName, setSubName] = useState('');
+  const [subCost, setSubCost] = useState('');
+
+  // Form State Transazioni
   const [type, setType] = useState<'income'|'expense'>('expense');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('');
@@ -46,9 +58,7 @@ export default function Dashboard() {
     const storedName = localStorage.getItem('currentUserName');
     
     const savedTheme = localStorage.getItem('theme');
-    if (savedTheme === 'dark') {
-      setIsDarkMode(true);
-    }
+    if (savedTheme === 'dark') setIsDarkMode(true);
     
     if (!currentUser) {
       router.push('/');
@@ -59,9 +69,11 @@ export default function Dashboard() {
     setUserName(storedName || currentUser.split('@')[0]); 
     
     const storedData = localStorage.getItem(`data_${currentUser}`);
-    if (storedData) {
-      setTransactions(JSON.parse(storedData));
-    }
+    if (storedData) setTransactions(JSON.parse(storedData));
+
+    // Carica Abbonamenti
+    const storedSubs = localStorage.getItem(`subs_${currentUser}`);
+    if (storedSubs) setSubscriptions(JSON.parse(storedSubs));
 
     const savedGoalName = localStorage.getItem(`goalName_${currentUser}`);
     const savedGoalAmount = localStorage.getItem(`goalAmount_${currentUser}`);
@@ -95,6 +107,38 @@ export default function Dashboard() {
     
     setShowAddForm(false);
     setAmount(''); setCategory(''); setDescription('');
+  };
+
+  // Funzione per eliminare una transazione 🗑️
+  const deleteTransaction = (id: string) => {
+    const updated = transactions.filter(t => t.id !== id);
+    setTransactions(updated);
+    localStorage.setItem(`data_${user}`, JSON.stringify(updated));
+  };
+
+  // Funzioni per gli Abbonamenti
+  const saveSubscription = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subName || !subCost) return;
+
+    const newSub: Subscription = {
+      id: Date.now().toString(),
+      name: subName,
+      cost: parseFloat(subCost)
+    };
+
+    const updated = [...subscriptions, newSub];
+    setSubscriptions(updated);
+    localStorage.setItem(`subs_${user}`, JSON.stringify(updated));
+    
+    setShowSubForm(false);
+    setSubName(''); setSubCost('');
+  };
+
+  const deleteSubscription = (id: string) => {
+    const updated = subscriptions.filter(s => s.id !== id);
+    setSubscriptions(updated);
+    localStorage.setItem(`subs_${user}`, JSON.stringify(updated));
   };
 
   const saveGoal = (e: React.FormEvent) => {
@@ -132,21 +176,18 @@ export default function Dashboard() {
     document.body.removeChild(link);
   };
 
-  // --- LOGICA DI CALCOLO CON IL FILTRO MENSILE ---
-  
-  // Saldo Totale (Sempre globale)
+  // Calcoli
   const overallIncome = transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
   const overallExpense = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
   const overallBalance = overallIncome - overallExpense;
 
-  // Transazioni filtrate per il mese selezionato
   const filteredTransactions = transactions.filter(t => t.date.startsWith(filterMonth));
-
-  // Entrate e Uscite del Mese
   const monthlyIncome = filteredTransactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
   const monthlyExpense = filteredTransactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+  
+  // Calcolo Costo Annuo Abbonamenti
+  const annualSubCost = subscriptions.reduce((acc, s) => acc + s.cost, 0) * 12;
 
-  // Analisi Categorie (Solo per il mese)
   const expensesByCategory = filteredTransactions
     .filter(t => t.type === 'expense')
     .reduce((acc: any, t) => {
@@ -158,7 +199,6 @@ export default function Dashboard() {
     .map(([name, value]) => ({ name, value: value as number }))
     .sort((a, b) => b.value - a.value);
 
-  // AI Insights basato sul mese corrente
   let aiMessage = "Nessuna spesa questo mese. Ottimo momento per risparmiare!";
   let aiIcon = "💡";
   if (monthlyExpense > monthlyIncome && monthlyIncome > 0) {
@@ -187,7 +227,6 @@ export default function Dashboard() {
           <div>
             <h2 className="text-2xl font-bold">Ciao, {userName}! 👋</h2>
             
-            {/* SELETTORE DEL MESE 🗓️ */}
             <div className="mt-3 flex items-center gap-2">
               <span className={`text-xs font-semibold ${isDarkMode ? 'text-gray-400' : 'text-blue-200'}`}>MESE:</span>
               <input 
@@ -243,8 +282,47 @@ export default function Dashboard() {
           </div>
         </div>
 
+        {/* SEZIONE ABBONAMENTI 💳 */}
+        <div className={`rounded-2xl p-5 shadow-sm border transition-colors duration-300 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'}`}>
+          <div className="flex justify-between items-center mb-4">
+            <div>
+              <p className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-[#0B123A]'}`}>Spese Fisse e Abbonamenti</p>
+              <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Proiezione annua: <span className="font-bold text-red-500">€{annualSubCost.toFixed(2)}</span></p>
+            </div>
+            <button 
+              onClick={() => setShowSubForm(!showSubForm)}
+              className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-colors ${isDarkMode ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-gray-100 hover:bg-gray-200 text-[#0B123A]'}`}
+            >
+              {showSubForm ? 'Annulla' : '+ Aggiungi'}
+            </button>
+          </div>
+
+          {showSubForm && (
+            <form onSubmit={saveSubscription} className="flex gap-2 mb-4">
+              <input type="text" value={subName} onChange={(e) => setSubName(e.target.value)} placeholder="Es. Netflix" required className={`flex-1 p-2 text-sm rounded-lg border focus:ring-2 focus:ring-blue-500 outline-none ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400' : 'bg-white border-gray-200 text-black'}`} />
+              <input type="number" step="0.01" value={subCost} onChange={(e) => setSubCost(e.target.value)} placeholder="€/mese" required className={`w-24 p-2 text-sm rounded-lg border focus:ring-2 focus:ring-blue-500 outline-none ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400' : 'bg-white border-gray-200 text-black'}`} />
+              <button type="submit" className="bg-blue-500 text-white text-sm font-bold px-3 rounded-lg hover:bg-blue-600">Salva</button>
+            </form>
+          )}
+
+          <div className="space-y-2">
+            {subscriptions.length === 0 ? (
+              <p className="text-xs text-gray-400 italic">Nessun abbonamento inserito.</p>
+            ) : (
+              subscriptions.map((sub) => (
+                <div key={sub.id} className={`flex justify-between items-center p-2 rounded-lg border ${isDarkMode ? 'bg-gray-700/50 border-gray-600' : 'bg-gray-50 border-gray-100'}`}>
+                  <span className={`text-sm font-medium ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>{sub.name}</span>
+                  <div className="flex items-center gap-3">
+                    <span className={`text-sm font-bold ${isDarkMode ? 'text-gray-300' : 'text-gray-800'}`}>€{sub.cost.toFixed(2)}/m</span>
+                    <button onClick={() => deleteSubscription(sub.id)} className="text-red-400 hover:text-red-600 hover:scale-110 transition-transform" title="Elimina">🗑️</button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          
           <div className={`rounded-2xl p-5 shadow-sm border transition-colors duration-300 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'}`}>
             {!showGoalForm ? (
               <>
@@ -362,9 +440,15 @@ export default function Dashboard() {
                     <p className={`text-xs mt-1 ${isDarkMode ? 'text-gray-400' : 'text-gray-400'}`}>{tx.description || 'Nessuna nota'} • {new Date(tx.date).toLocaleDateString()}</p>
                   </div>
                 </div>
-                <p className={`font-bold ${tx.type === 'income' ? 'text-green-500' : (isDarkMode ? 'text-gray-200' : 'text-gray-800')}`}>
-                  {tx.type === 'income' ? '+' : '-'}€{tx.amount.toFixed(2)}
-                </p>
+                <div className="flex items-center gap-4">
+                  <p className={`font-bold ${tx.type === 'income' ? 'text-green-500' : (isDarkMode ? 'text-gray-200' : 'text-gray-800')}`}>
+                    {tx.type === 'income' ? '+' : '-'}€{tx.amount.toFixed(2)}
+                  </p>
+                  {/* TASTO ELIMINA 🗑️ */}
+                  <button onClick={() => deleteTransaction(tx.id)} className="text-gray-400 hover:text-red-500 hover:scale-110 transition-all" title="Elimina Transazione">
+                    🗑️
+                  </button>
+                </div>
               </div>
             ))
           )}
